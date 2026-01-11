@@ -27,10 +27,6 @@ nginxpm:
 	docker volume create nginxpm_letsencrypt
 	$(call docker_rebuild,"nginxpm")
 
-# NTFY SERVER
-# ntfy:
-# 	docker volume create ntfy_data
-# 	$(call docker_rebuild,"ntfy")
 
 # NOTIFICATIONS SERVICES
 notifications:
@@ -39,3 +35,9 @@ notifications:
 	docker volume create notifications_apprise-plugin
 	docker volume create notifications_apprise-attach
 	$(call docker_rebuild,"notifications")
+
+# FREESCOUT
+freescout:
+	docker volume create freescout_db_data
+	docker volume create freescout_freescout_data
+	$(call docker_rebuild,"freescout")
