@@ -63,5 +63,5 @@ volumes:
 networks:
   freescout_network:
     driver: bridge
-  npm_network:
+  nreverse-proxy:
     external: true  # Network di Nginx Proxy Manager
