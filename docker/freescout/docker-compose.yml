@@ -1,5 +1,3 @@
-version: '3'
-
 services:
   db:
     image: mysql:latest
@@ -48,7 +46,7 @@ services:
       - admin_password
     networks:
       - freescout_network      
-      - npm_network
+      - reverse-proxy  # 
 
 secrets:
   db_root_password:
