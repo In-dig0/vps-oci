@@ -7,10 +7,11 @@ volumes:
 networks:
   reverse-proxy:
     external: true
-
+  mdg_network:
+    external: true
 services:
   nginxpm:
-    image: jc21/nginx-proxy-manager:latest
+    image: jc21/nginx-proxy-manager:2.17.1
     container_name: nginxpm
     hostname: nginxpm
     restart: unless-stopped
@@ -19,6 +20,7 @@ services:
       - nginxpm_letsencrypt:/etc/letsencrypt
     networks:
       - reverse-proxy
+      - mdg_network
     ports:
       - 80:80
       - 443:443
