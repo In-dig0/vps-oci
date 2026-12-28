@@ -21,7 +21,7 @@ volumes:
 
 services:
   ntfy:
-    image: 'binwiederhier/ntfy:latest'
+    image: 'binwiederhier/ntfy:v2.39.0'
     container_name: ntfy
     restart: 'unless-stopped'
     command: ['serve']
@@ -51,25 +51,20 @@ services:
 
 
   apprise:
-    image: caronc/apprise:latest
+    image: caronc/apprise:v2.4.0
     container_name: apprise
     restart: unless-stopped
     environment:
-#      - PUID=${PUID:-1000}
-#      - PGID=${PGID:-100}
       - TZ=Europe/Rome
       - APPRISE_STATEFUL_MODE=simple
       - APPRISE_WORKER_COUNT=1
-      - APPRISE_CONFIGS=/config      
-      - APPRISE_CONFIG_LOCK=no
-      - APPRISE_API_TOKEN=${APPRISE_TOKEN_SECRET} # MODIFICA QUI
-      - APPRISE_TOKEN_REQUIRED=${APPRISE_TOKEN_REQUIRED}               
-    ports:
-      - 8000:8000 # adjust host port as needed
+      - APPRISE_AUTH_REQUIRED=yes
+      - APPRISE_USER=${APPRISE_USER:?manca nel file .env}
+      - APPRISE_PASSWORD=${APPRISE_PASSWORD:?manca nel file .env}
     volumes:
       - apprise-config:/config
       - apprise-plugin:/plugin
       - apprise-attach:/attach
     networks:
       - reverse-proxy
-      - default      
+      - default
