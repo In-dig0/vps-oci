@@ -1,0 +1,46 @@
+(openproject) {
+    reverse_proxy http://${APP_HOST}:8080 {
+        # The following directives are needed to make the proxy forward explicitly the X-Forwarded-* headers. If unset,
+        # Caddy will reset them. See: https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults
+        # This is needed, if you are using a reverse proxy in front of the compose stack and Caddy is NOT your first
+        # point of contact.
+        # When using Caddy is reachable as a first point of contact, it is highly recommended to configure the server's
+        # global `trusted_proxies` directive. See: https://caddyserver.com/docs/caddyfile/options#trusted-proxies
+
+        header_up X-Forwarded-Proto {header.X-Forwarded-Proto}
+        header_up X-Forwarded-For {header.X-Forwarded-For}
+    }
+}
+
+:80 {
+    handle /hocuspocus* {
+        reverse_proxy hocuspocus:1234
+    }
+
+    handle_path {$OPENPROJECT_RAILS__RELATIVE__URL__ROOT}/assets/* {
+        @asset file {
+            root /srv/assets
+        }
+
+        handle @asset {
+            root * /srv/assets
+            @hashed not path /frontend/assets/*
+            header @hashed Cache-Control "public, max-age=31536000, immutable"
+            header /frontend/assets/* Cache-Control "public, max-age=31536000"
+            file_server {
+                precompressed br gzip
+            }
+        }
+
+        handle {
+            rewrite * {http.request.orig_uri}
+            import openproject
+        }
+    }
+
+    handle {
+        import openproject
+    }
+
+    log
+}

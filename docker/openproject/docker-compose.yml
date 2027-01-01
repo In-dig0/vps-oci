@@ -1,0 +1,124 @@
+# OpenProject Community Edition
+# Basato sul file ufficiale: https://github.com/opf/openproject-docker-compose (stable/18)
+# Password e segreti stanno SOLO nel file .env sulla VPS (escluso da Git).
+
+name: openproject
+
+networks:
+  frontend:
+  backend:
+  reverse-proxy:        # rete condivisa con Nginx Proxy Manager
+    external: true
+
+volumes:
+  pgdata:
+    name: openproject_pgdata
+  opdata:
+    name: openproject_opdata
+
+x-op-app: &app
+  image: openproject/openproject:18.0.3-slim
+  restart: unless-stopped
+  environment:
+    OPENPROJECT_HTTPS: "true"
+    OPENPROJECT_HSTS: "true"
+    OPENPROJECT_HOST__NAME: "${OPENPROJECT_HOST__NAME:?manca nel file .env}"
+    OPENPROJECT_ADDITIONAL__HOST__NAMES: "web"
+    OPENPROJECT_DEFAULT__LANGUAGE: "it"
+    OPENPROJECT_RAILS__CACHE__STORE: "memcache"
+    OPENPROJECT_CACHE__MEMCACHE__SERVER: "cache:11211"
+    OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__URL: "wss://${OPENPROJECT_HOST__NAME}/hocuspocus"
+    OPENPROJECT_COLLABORATIVE__EDITING__HOCUSPOCUS__SECRET: "${COLLABORATIVE_SERVER_SECRET:?manca nel file .env}"
+    DATABASE_URL: "postgres://postgres:${POSTGRES_PASSWORD:?manca nel file .env}@db/openproject?pool=20&encoding=unicode&reconnect=true"
+    SECRET_KEY_BASE: "${SECRET_KEY_BASE:?manca nel file .env}"
+    OPENPROJECT_WEB_WORKERS: "2"          # adatto a 2 core
+    RAILS_MIN_THREADS: "5"
+    RAILS_MAX_THREADS: "5"
+    IMAP_ENABLED: "false"
+    # Usata solo al primo avvio, al posto della password predefinita admin/admin
+    OPENPROJECT_SEED_ADMIN_USER_PASSWORD: "${ADMIN_PASSWORD:?manca nel file .env}"
+    OPENPROJECT_SEED_ADMIN_USER_PASSWORD_RESET: "true"
+  volumes:
+    - opdata:/var/openproject/assets
+
+services:
+  db:
+    image: openproject/postgres:18
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?manca nel file .env}"
+      POSTGRES_DB: openproject
+    volumes:
+      - pgdata:/var/lib/postgresql
+    networks:
+      - backend
+
+  cache:
+    image: memcached:1.6
+    restart: unless-stopped
+    networks:
+      - backend
+
+  seeder:               # prepara il database, poi termina
+    <<: *app
+    command: "./docker/prod/seeder"
+    restart: on-failure
+    networks:
+      - backend
+    depends_on:
+      - db
+      - cache
+
+  web:
+    <<: *app
+    command: "./docker/prod/web"
+    networks:
+      - frontend
+      - backend
+    depends_on:
+      - db
+      - cache
+      - seeder
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health_checks/default"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+
+  worker:
+    <<: *app
+    command: "./docker/prod/worker"
+    networks:
+      - backend
+    depends_on:
+      - db
+      - cache
+      - seeder
+
+  hocuspocus:           # modifica simultanea dei documenti
+    image: openproject/hocuspocus:18.0.3
+    restart: unless-stopped
+    environment:
+      SECRET: "${COLLABORATIVE_SERVER_SECRET:?manca nel file .env}"
+      OPENPROJECT_URL: "http://web:8080"
+      OPENPROJECT_HTTPS: "true"
+    networks:
+      - frontend
+      - backend
+
+  proxy:                # unico punto di ingresso, nessuna porta pubblicata
+    build:
+      context: ./proxy
+      args:
+        APP_HOST: web
+        TAG: 18.0.3-slim
+    image: openproject-proxy:18.0.3
+    container_name: openproject_proxy
+    restart: unless-stopped
+    networks:
+      - frontend
+      - reverse-proxy
+    depends_on:
+      - web
